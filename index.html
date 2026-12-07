@@ -176,7 +176,7 @@ summary{cursor:pointer;color:var(--ink2);font-size:13px}
   <div class="card note">
     <h2 style="color:var(--ink)">How the score works (version 0.4, partly calibrated)</h2>
     <ul>
-      <li><b>Overall score</b>: the highest of seven hazard scores for that hour: severe storms, ice, snow, flooding rain, wind, cold and heat. The day's number is its worst hour, and the tile names which hazard is driving it.</li>
+      <li><b>Overall score</b>: the highest of seven hazard scores for that hour: severe storms, ice, snow, flooding rain, wind, cold and heat. The day's number is its worst hour, and the tile names which hazard is driving it. Today's number only counts the hours still ahead.</li>
       <li><b>Severe storm score</b>: an environment score (how dangerous a storm would be if one formed) scaled by how likely the models are to have storms near that hour. The environment is the larger of a tornado score and a wind/hail score.</li>
       <li><b>What the severe score has meant</b>: tested on 2021 to 2025 at 16 cities against tornado reports. A tornado within 25 miles happened on about 0.1% of days scoring under 3, 1% at 3 to 5, 6% at 5 to 7, 17% at 7 to 9 and 21% at 9 or more. The score is not capped, so a historic day can run past 10.</li>
       <li><b>Labels</b>: under 1.5 no concerns, 1.5 to 4 minor, 4 to 6.5 have a plan, 6.5 to 8.5 stay home if you can, 8.5 and up stay inside.</li>
@@ -326,7 +326,7 @@ function finishModel(sc,h){
     const pp=g('precipitation_probability',i);
     let out=pw(feels,OUT_T)*(1-0.85*Math.max(pp!=null?pp/100*0.8:0,Math.min(1,pr[i]*25.4/0.5)))*pw(gust,OUT_W);
     if(s.overall>=3)out=Math.min(out,Math.max(0,10-s.overall*1.2));
-    s.out=out;
+    s.out=out;s.pp=pp;
   }
   return sc;
 }
@@ -390,6 +390,7 @@ async function load(){
     H.env=avg(x=>x.env);H.tor=avg(x=>x.tor);H.sev=avg(x=>x.sev);H.trig=avg(x=>x.trigw);
     H.tF=avg(x=>x.tF);H.tdF=avg(x=>x.tdF);H.feels=avg(x=>x.feels);H.gust=avg(x=>x.gust);
     H.rate=avg(x=>x.rate);H.r24=avg(x=>x.r24);H.sn12=avg(x=>x.sn12);H.ice12=avg(x=>x.ice12);
+    const pps=v.map(x=>x.pp).filter(x=>x!=null);H.pp=pps.length?pps.reduce((a,x)=>a+x,0)/pps.length:null;
     return H;
   });
   const nowLocal=new Date(Date.now()+offset*1000).toISOString().slice(0,13)+':00';
@@ -421,9 +422,14 @@ async function loadAlerts(){
 const val=(H,k)=>k==='overall'?H.overall:k==='out'?H.out:H.hz[k];
 const lo=(H,k)=>H.mn[k], hi=(H,k)=>H.mx[k];
 function dayIdx(day){return data.times.map((t,i)=>i).filter(i=>data.times[i].startsWith(day)&&data.hours[i].n>0);}
+function todayStr(){return data.nowIx>=0?data.times[data.nowIx].slice(0,10):null;}
 function daySummary(day){
-  const idx=dayIdx(day);
+  const all=dayIdx(day);
+  // today is scored from now forward, so storms that have already passed stop counting
+  const idx=(day===todayStr())?all.filter(i=>i>=data.nowIx):all;
   if(!idx.length)return null;
+  let earlier=null;
+  all.filter(i=>i<data.nowIx&&day===todayStr()).forEach(i=>{if(earlier==null||data.hours[i].overall>data.hours[earlier].overall)earlier=i;});
   let pk=idx[0];idx.forEach(i=>{if(data.hours[i].overall>data.hours[pk].overall)pk=i;});
   const H=data.hours[pk];
   const floor=Math.max(0.75*H.overall,1.5);
@@ -442,7 +448,8 @@ function daySummary(day){
     if(out==null||m>out){out=m;ow=dayh[k];}
   }
   const minN=Math.min(...idx.map(i=>data.hours[i].n));
-  return {pk,score:H.overall,driver:H.driver,a,b,agree,min:H.mn.overall,max:H.mx.overall,peaks,out,ow,minN,
+  return {pk,score:H.overall,driver:H.driver,a,b,agree,min:H.mn.overall,max:H.mx.overall,peaks,out,ow,minN,earlier,idx,
+    hiAll:Math.max(...all.map(i=>data.hours[i].tF)),loAll:Math.min(...all.map(i=>data.hours[i].tF)),
     hiF:Math.max(...idx.map(i=>data.hours[i].tF)),loF:Math.min(...idx.map(i=>data.hours[i].tF))};
 }
 function peakText(s){
@@ -466,12 +473,12 @@ function renderTiles(){
     if(!s)return '';
     const [lab,col]=label(s.score);
     return '<div class="tile'+(day===selDay?' sel':'')+(s.minN<=4?' far':'')+'"><button data-day="'+day+'" aria-label="Show '+esc(dayLabel(day))+'">'+
-      '<div class="day">'+(day===today?'Today':esc(dayLabel(day,true)))+'</div>'+
+      '<div class="day">'+(day===today?'Rest of today':esc(dayLabel(day,true)))+'</div>'+
       '<div class="score">'+f1(s.score)+'<small> / 10</small></div>'+
       '<div class="badge"><i class="dot" style="background:'+col+'"></i><span>'+lab+'</span></div>'+
       '<div class="kv">'+(s.score>=1?'<b>'+HAZNAME[s.driver]+'</b>':'Nothing notable')+'</div>'+
       '<div class="kv">'+(s.out==null?'':outLabel(s.out))+'</div>'+
-      '<div class="kv">'+f0(s.hiF)+'° / '+f0(s.loF)+'°</div>'+
+      '<div class="kv">'+f0(s.hiAll)+'° / '+f0(s.loAll)+'°</div>'+
       '</button></div>';
   }).join('');
   $('tiles').querySelectorAll('button').forEach(b=>b.onclick=()=>{selDay=b.dataset.day;selHour=null;if(data.days.indexOf(selDay)>=range)range=7;render();});
@@ -479,16 +486,41 @@ function renderTiles(){
 function renderDay(){
   const s=daySummary(selDay);if(!s){$('daydetail').innerHTML='';$('daychips').innerHTML='';return;}
   const [lab]=label(s.score);
-  $('daytitle').textContent=dayLabel(selDay)+': '+f1(s.score)+' out of 10, '+lab.toLowerCase();
+  const isToday=selDay===todayStr();
+  $('daytitle').textContent=(isToday?'Rest of today, ':'')+dayLabel(selDay)+': '+f1(s.score)+' out of 10, '+lab.toLowerCase();
   let h='';
+  const wear=wearLine(s.idx,isToday);if(wear)h+='<div class="kv" style="grid-column:1/-1;font-size:15px;color:var(--ink)"><b>What to wear:</b> '+wear+'</div>';
+  if(s.earlier!=null&&data.hours[s.earlier].overall>=s.score+1&&data.hours[s.earlier].overall>=1.5){const E=data.hours[s.earlier];h+='<div class="kv"><b>Earlier today:</b> peaked at '+f1(E.overall)+' around '+hourLabel(E.t)+' ('+HAZNAME[E.driver]+'). That has passed and no longer counts.</div>';}
   h+='<div class="kv"><b>Main hazard:</b> '+(s.score>=1?HAZNAME[s.driver]+'. '+peakText(s)+'.':'none worth planning around.')+'</div>';
   h+='<div class="kv"><b>Outdoors:</b> '+(s.out==null?'not enough daytime hours left to rate.':outLabel(s.out)+' ('+f1(s.out)+' of 10)'+(s.out>=4&&s.ow!=null?'. Best stretch '+hourLabel(data.times[s.ow])+' to '+hourLabel(data.times[Math.min(s.ow+4,data.times.length-1)]):'')+'.')+'</div>';
   h+='<div class="kv"><b>Confidence:</b> '+s.agree+' (range '+f1(s.min)+' to '+f1(s.max)+')'+(s.minN<=4?'; only '+s.minN+' models reach this far out, so treat it as an early look.':'.')+'</div>';
-  h+='<div class="kv"><b>Temperatures:</b> high '+f0(s.hiF)+'°F, low '+f0(s.loF)+'°F.</div>';
+  h+='<div class="kv"><b>Temperatures:</b> high '+f0(s.hiAll)+'°F, low '+f0(s.loAll)+'°F.</div>';
   const tw=tileWhy(s.pk);if(tw)h+='<div class="kv"><b>Storm ingredients at the peak hour:</b> '+tw+'</div>';
   const tr=dayTrend(selDay,s.score);if(tr)h+='<div class="kv"><b>Trend:</b> '+tr+'</div>';
   $('daydetail').innerHTML=h;
   $('daychips').innerHTML=HAZ.map(k=>'<span class="chip" style="background:'+heat(s.peaks[k]/10)+'">'+HAZNAME[k]+' '+f1(s.peaks[k])+'</span>').join('');
+}
+// One plain sentence on how to dress, from feels-like temperature, wind and rain during waking hours.
+function wearLine(idx,isToday){
+  const hrs=idx.filter(i=>{const h=+data.times[i].slice(11,13);return h>=7&&h<=21;});
+  if(hrs.length<2)return isToday?'The day is nearly over. Overnight low near '+f0(Math.min(...idx.map(i=>data.hours[i].tF)))+'°F.':'';
+  const H=i=>data.hours[i];
+  const word=t=>t>=85?'hot':t>=75?'warm':t>=62?'mild':t>=50?'cool':t>=38?'chilly':t>=25?'cold':'very cold';
+  const gear=t=>t>=80?'short sleeves':t>=65?'short sleeves or a light layer':t>=52?'long sleeves or a light jacket':t>=40?'a jacket':t>=28?'a warm coat':'a heavy coat, hat and gloves';
+  let hi=hrs[0],lo=hrs[0];hrs.forEach(i=>{if(H(i).tF>H(hi).tF)hi=i;if(H(i).feels<H(lo).feels)lo=i;});
+  const hiT=H(hi).tF,hiFeel=H(hi).feels,loFeel=H(lo).feels,gust=Math.max(...hrs.map(i=>H(i).gust));
+  const windy=gust>=25;
+  let out=word(hiT).charAt(0).toUpperCase()+word(hiT).slice(1)+(isToday?' the rest of today':'')+' (high '+f0(hiT)+'°F)';
+  if(hiT-hiFeel>=5&&word(hiFeel)!==word(hiT))out+=', but '+(windy?'windy':'breezy')+', so it will feel '+word(hiFeel)+' (about '+f0(hiFeel)+'°F). Dress for '+word(hiFeel)+': '+gear(hiFeel)+'.';
+  else if(hiFeel-hiT>=5)out+=', and the humidity makes it feel like '+f0(hiFeel)+'°F. Dress light: '+gear(hiFeel)+'.';
+  else out+=(windy?' and windy (gusts to '+f0(gust)+' mph)':'')+'. Wear '+gear(hiFeel)+'.';
+  if(hiFeel-loFeel>=15&&lo!==hi)out+=' It feels like '+f0(loFeel)+'°F around '+hourLabel(H(lo).t)+(gear(loFeel)!==gear(hiFeel)?', so add '+gear(loFeel)+' for then.':'.');
+  const wet=hrs.filter(i=>(H(i).pp!=null&&H(i).pp>=50)||H(i).rate>=0.02);
+  const snowy=hrs.some(i=>H(i).hz.snow>=1),icy=hrs.some(i=>H(i).hz.ice>=1);
+  if(icy)out+=' Ice is possible: wear shoes with grip.';
+  else if(snowy)out+=' Snow is possible: waterproof shoes.';
+  else if(wet.length)out+=' Rain is likely '+(wet.length>=hrs.length*0.6?'much of the day':'around '+hourLabel(H(wet[0]).t)+(wet.length>1?' to '+hourLabel(H(wet[wet.length-1]).t):''))+': bring a rain jacket or umbrella.';
+  return out;
 }
 function tileWhy(i){
   const A=avgHour(i);if(!A||A.env<1)return '';
