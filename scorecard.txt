@@ -1,4 +1,4 @@
-Model scorecard - 2 logged runs (updated 2026-12-07 03:05)
+Model scorecard - 3 logged runs (updated 2026-12-07 03:29)
 Temperature and dew point are checked against the nearest NWS station.
 Tornado-environment score, CAPE and rotation are checked against HRRR's current-hour analysis (so HRRR has a home advantage there).
 
