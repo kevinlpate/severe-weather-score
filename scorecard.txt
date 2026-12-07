@@ -1,15 +1,15 @@
-Model scorecard - 5 logged runs (updated 2026-12-07 03:57)
+Model scorecard - 6 logged runs (updated 2026-12-07 04:01)
 Temperature and dew point are checked against the nearest NWS station.
 Tornado-environment score, CAPE and rotation are checked against HRRR's current-hour analysis (so HRRR has a home advantage there).
 
 Lead time 1-6 h
   model   temp err  temp bias  dewpt err  dewpt bias  score err  score bias  CAPE err  rotation err   n(obs) n(aloft)
-  HRRR           -          -          -           -          -           -         -             -        0        0
-  RRFS           -          -          -           -          -           -         -             -        0        0
-  GFS            -          -          -           -          -           -         -             -        0        0
-  ECMWF          -          -          -           -          -           -         -             -        0        0
-  GEM            -          -          -           -          -           -         -             -        0        0
-  ICON           -          -          -           -          -           -         -             -        0        0
+  HRRR           -          -          -           -        0.3         0.3      30.0           8.4        0        5
+  RRFS           -          -          -           -        0.3         0.3      20.0          21.0        0        5
+  GFS            -          -          -           -        0.2         0.2      80.0           8.0        0        5
+  ECMWF          -          -          -           -        0.8         0.8     220.0           5.0        0        5
+  GEM            -          -          -           -        2.6        -2.6     170.0          42.0        0        5
+  ICON           -          -          -           -        0.1        -0.1     100.0          11.0        0        5
 
 Lead time 9-24 h
   model   temp err  temp bias  dewpt err  dewpt bias  score err  score bias  CAPE err  rotation err   n(obs) n(aloft)
