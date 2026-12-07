@@ -381,7 +381,7 @@ function outLabel(x){
 
 /* ---------- state ---------- */
 let loc=DEFAULT_LOC, data=null, ens=null, aq={}, selHour=null, selDay=null, selHaz='overall', range=3;
-let saved=[], events=[];
+let saved=[], events=[], hashUsed=false;
 try{const s=JSON.parse(localStorage.getItem('sws_loc'));if(s&&isFinite(s.lat)&&isFinite(s.lon))loc=s;}catch(e){}
 try{saved=JSON.parse(localStorage.getItem('sws_saved'))||[];}catch(e){}
 try{events=JSON.parse(localStorage.getItem('sws_events'))||[];}catch(e){}
@@ -446,6 +446,9 @@ async function load(){
   const nowIx=times.indexOf(nowLocal);
   const days=[...new Set(times.map(t=>t.slice(0,10)))];
   data={models,times,hours,nowIx,days};
+  const hd=(location.hash||'').match(/^#d(\d{4}-\d{2}-\d{2})$/);          // alert links open on their day
+  if(hd&&!hashUsed&&days.includes(hd[1])){selDay=hd[1];if(days.indexOf(selDay)>=range)range=7;}
+  hashUsed=true;
   if(selDay==null||!days.includes(selDay))selDay=days[0];
   selHour=null;
   $('status').textContent='Updated '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+' from '+models.length+' of '+MODELS.length+' models: '+models.map(m=>m.name).join(', ')+'.';

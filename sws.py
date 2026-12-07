@@ -344,12 +344,14 @@ def band_of(score):
             return level
     return 0
 
-def push(title, body, priority="default", tags="cloud", env="NTFY_TOPIC"):
+def push(title, body, priority="default", tags="cloud", env="NTFY_TOPIC", link=None):
     topic = (os.environ.get(env) or "").strip()
     if not topic:
         return False
     r = subprocess.run(["curl", "-sS", "--max-time", "30", "-o", os.devnull, "-H", "Title: " + title, "-H", "Priority: " + priority,
-                        "-H", "Tags: " + tags, "-H", "Click: " + PAGE_URL, "-d", body, "https://ntfy.sh/" + topic],
+                        "-H", "Tags: " + tags, "-H", "Click: " + (link or PAGE_URL),
+                        "-H", "Actions: view, See the full forecast, " + (link or PAGE_URL),
+                        "-d", body, "https://ntfy.sh/" + topic],
                        capture_output=True, timeout=40)
     return r.returncode == 0
 
@@ -379,7 +381,7 @@ def send_alerts(hours, now_local):
             body = "%s. Worst around %d %s." % (BANDS[3 - band][1], hr % 12 or 12, "AM" if hr < 12 else "PM")
             if prev["score"] >= 1.5:
                 body += " Up from %.1f." % prev["score"]
-            if push(title, body, {1: "default", 2: "high", 3: "urgent"}[band], "warning" if band >= 2 else "cloud"):
+            if push(title, body, {1: "default", 2: "high", 3: "urgent"}[band], "warning" if band >= 2 else "cloud", link=PAGE_URL + "#d" + dstr):
                 sent += 1
                 state[dstr] = {"band": band, "score": round(score, 1)}
         elif band < prev["band"] and score < BANDS[3 - prev["band"]][0] - 1:
