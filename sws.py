@@ -5,6 +5,7 @@ Usage (run from the folder that holds this file and "Severe Weather Score.html")
 
     python3 sws.py log        Fetch every model now, score it, append to history.
                               Run it on a schedule to build run-to-run tracking.
+    python3 sws.py testalert  Send a test push to the phone topic in NTFY_TOPIC.
     python3 sws.py verify     Rebuild the model scorecard from the logs (log does this too).
     python3 sws.py backtest   Score 2021-2025 for 16 cities and compare against
                               SPC tornado reports. Slow (rate-limited); resumable.
@@ -16,7 +17,14 @@ import csv, json, math, os, subprocess, sys, time, urllib.request
 from datetime import datetime, timedelta, timezone
 
 # ---------------- configuration ----------------
-NAME, LAT, LON = "Cartersville, Georgia", 34.165, -84.80
+# Location: defaults to Cartersville. Set SWS_LAT / SWS_LON (and optionally SWS_NAME) in the environment
+# to log an exact point without writing it into this file. Saved files only ever hold it rounded to 0.1 degree.
+NAME = os.environ.get("SWS_NAME") or "Cartersville, Georgia"
+LAT = float(os.environ.get("SWS_LAT") or 34.165)
+LON = float(os.environ.get("SWS_LON") or -84.80)
+PAGE_URL = "https://kevinlpate.github.io/severe-weather-score/"
+BANDS = [(8.5, "Stay inside, be ready to act"), (6.5, "Stay home if you can"), (4.0, "Have a plan")]   # alert levels 3, 2, 1
+HAZNAME = {"storm": "Severe storms", "ice": "Ice", "snow": "Snow", "rain": "Flooding rain", "wind": "Wind", "cold": "Cold", "heat": "Heat"}
 LEVELS = [1000, 925, 850, 700, 500]
 MODELS = [("ncep_hrrr_conus", "HRRR"), ("ncep_rrfs_conus", "RRFS"), ("ncep_gfs_global", "GFS"),
           ("ecmwf_ifs025", "ECMWF"), ("gem_seamless", "GEM"), ("icon_seamless", "ICON")]
@@ -270,11 +278,11 @@ def cmd_log():
         hours[t] = [round(hzavg[top], 2), round(avg("env"), 2), round(min(ov), 2), round(max(ov), 2),
                     len(vals), round(avg("tor"), 2), round(avg("sev"), 2), top]
     path = os.path.join(HERE, "history.json")
-    hist = {"name": NAME, "lat": LAT, "lon": LON, "runs": []}
+    hist = {"name": NAME, "lat": round(LAT, 1), "lon": round(LON, 1), "runs": []}
     if os.path.exists(path):
         try:
             old = json.load(open(path))
-            if abs(old.get("lat", 0) - LAT) < 0.05 and abs(old.get("lon", 0) - LON) < 0.05:
+            if abs(old.get("lat", 0) - LAT) <= 0.08 and abs(old.get("lon", 0) - LON) <= 0.08:
                 hist["runs"] = old.get("runs", [])
         except Exception:
             pass
@@ -316,6 +324,10 @@ def cmd_log():
         cmd_verify(quiet=True)
     except Exception as e:
         print("Scorecard not updated (%s)." % e)
+    try:
+        send_alerts(hours, now_local)
+    except Exception as e:
+        print("Alert step failed (%s)." % e)
     today = stamp[:10]
     pk = max(((v[0], t) for t, v in hours.items() if t.startswith(today)), default=None)
     print("Logged %s from %d models (%s). %d runs on file." % (stamp, len(used), ", ".join(used), len(hist["runs"])))
@@ -324,15 +336,72 @@ def cmd_log():
     return 0
 
 
+# ---------------- phone alerts (ntfy.sh) ----------------
+def band_of(score):
+    for level, (floor, _) in zip((3, 2, 1), BANDS):
+        if score >= floor:
+            return level
+    return 0
+
+def push(title, body, priority="default", tags="cloud"):
+    topic = (os.environ.get("NTFY_TOPIC") or "").strip()
+    if not topic:
+        return False
+    r = subprocess.run(["curl", "-sS", "--max-time", "30", "-o", os.devnull, "-H", "Title: " + title, "-H", "Priority: " + priority,
+                        "-H", "Tags: " + tags, "-H", "Click: " + PAGE_URL, "-d", body, "https://ntfy.sh/" + topic],
+                       capture_output=True, timeout=40)
+    return r.returncode == 0
+
+def send_alerts(hours, now_local):
+    """Push once when a day in the next four first reaches an alert level, when it climbs a level, or jumps 2+ points."""
+    if not (os.environ.get("NTFY_TOPIC") or "").strip():
+        return
+    sp = os.path.join(HERE, "alert_state.json")
+    state = json.load(open(sp)) if os.path.exists(sp) else {}
+    days = {}
+    for t, v in hours.items():
+        d = days.setdefault(t[:10], [0.0, "storm", t])
+        if v[0] > d[0]:
+            d[:] = [v[0], v[7], t]
+    today = now_local.strftime("%Y-%m-%d")
+    sent = 0
+    for k in range(4):
+        dstr = (now_local + timedelta(days=k)).strftime("%Y-%m-%d")
+        if dstr not in days:
+            continue
+        score, driver, t = days[dstr]
+        band, prev = band_of(score), state.get(dstr, {"band": 0, "score": 0.0})
+        if band > prev["band"] or (band >= 1 and score >= prev["score"] + 2):
+            when = "Today" if k == 0 else "Tomorrow" if k == 1 else datetime.strptime(dstr, "%Y-%m-%d").strftime("%A")
+            hr = int(t[11:13])
+            title = "%s: weather score %.1f (%s)" % (when, score, HAZNAME[driver])
+            body = "%s. Worst around %d %s." % (BANDS[3 - band][1], hr % 12 or 12, "AM" if hr < 12 else "PM")
+            if prev["score"] >= 1.5:
+                body += " Up from %.1f." % prev["score"]
+            if push(title, body, {1: "default", 2: "high", 3: "urgent"}[band], "warning" if band >= 2 else "cloud"):
+                sent += 1
+                state[dstr] = {"band": band, "score": round(score, 1)}
+        elif band < prev["band"] and score < BANDS[3 - prev["band"]][0] - 1:
+            state[dstr] = {"band": band, "score": round(score, 1)}     # it eased off; a later climb will alert again
+    state = {d: v for d, v in state.items() if d >= today}
+    json.dump(state, open(sp, "w"))
+    print("Alerts sent: %d." % sent)
+
+def cmd_testalert():
+    ok = push("Severe Weather Score: test", "If you can read this, alerts are set up. Tap to open the page.")
+    print("Test alert sent." if ok else "No alert sent. Is NTFY_TOPIC set?")
+    return 0 if ok else 1
+
+
 # ---------------- observations and model scorecard ----------------
 def log_observations(offset):
     """Append the nearest NWS station's hourly temperature and dew point to obs_log.csv."""
     sp = os.path.join(HERE, "station.json")
     st = json.load(open(sp)) if os.path.exists(sp) else None
-    if not st or abs(st.get("lat", 0) - LAT) > 0.05 or abs(st.get("lon", 0) - LON) > 0.05:
+    if not st or abs(st.get("lat", 0) - LAT) > 0.08 or abs(st.get("lon", 0) - LON) > 0.08:
         j = fetch_json("https://api.weather.gov/points/%.4f,%.4f/stations" % (LAT, LON))
         feat = j["features"][0]
-        st = {"id": feat["properties"]["stationIdentifier"], "name": feat["properties"]["name"], "lat": LAT, "lon": LON}
+        st = {"id": feat["properties"]["stationIdentifier"], "name": feat["properties"]["name"], "lat": round(LAT, 1), "lon": round(LON, 1)}
         json.dump(st, open(sp, "w"))
     j = fetch_json("https://api.weather.gov/stations/%s/observations?limit=48" % st["id"])
     op = os.path.join(HERE, "obs_log.csv")
@@ -588,6 +657,8 @@ if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "log":
         sys.exit(cmd_log())
+    if cmd == "testalert":
+        sys.exit(cmd_testalert())
     if cmd == "verify":
         sys.exit(cmd_verify())
     if cmd == "tune":

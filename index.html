@@ -52,6 +52,17 @@ button:hover{background:var(--plane)}
 .detail .kv{font-size:13.5px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .chip{font-size:12.5px;padding:3px 9px;border-radius:999px;border:1px solid var(--border);font-variant-numeric:tabular-nums}
+.locs{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.locs .chip{display:inline-flex;align-items:center;gap:2px;padding:0;background:var(--surface)}
+.locs .chip.on{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.locs .chip button{all:unset;cursor:pointer;padding:3px 9px}
+.locs .chip button.x{padding:3px 8px 3px 2px;opacity:.7}
+.planner{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:8px}
+.planner label{display:flex;flex-direction:column;font-size:12px;color:var(--ink2);gap:2px}
+.planner input,.planner select{width:auto;font:inherit;color:inherit;background:var(--surface);border:1px solid var(--axis);border-radius:6px;padding:6px 8px}
+.event{border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-top:10px}
+.event h3{margin:0 0 4px;display:flex;justify-content:space-between;gap:8px}
+.event h3 button{all:unset;cursor:pointer;color:var(--ink2);font-weight:400}
 .seg{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}
 .seg button{font-size:12.5px;padding:4px 10px;border-radius:999px}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
@@ -98,11 +109,12 @@ summary{cursor:pointer;color:var(--ink2);font-size:13px}
       <div class="sub" id="where">Loading…</div>
     </div>
     <form class="loc" id="locform">
-      <input id="q" placeholder="City, state (e.g. Cartersville, GA)" aria-label="Location search">
+      <input id="q" placeholder="City, ST  or  Name: 34.25, -84.87" aria-label="Location search" title="Type a city and state, or coordinates as lat, lon. Put a name and a colon first to label it.">
       <button type="submit">Set location</button>
       <button type="button" id="refresh">Refresh</button>
     </form>
   </div>
+  <div class="locs" id="locchips" aria-label="Saved locations"></div>
   <div id="status"></div>
 
   <div class="card alerts" id="alerts">
@@ -161,6 +173,25 @@ summary{cursor:pointer;color:var(--ink2);font-size:13px}
   </div>
 
   <div class="card">
+    <h2>Event planner</h2>
+    <div class="sub">Pick a date and time window in the next 15 days. Saved in this browser only.</div>
+    <form class="planner" id="evform">
+      <label>Event<input id="evname" placeholder="Cookout" style="width:160px"></label>
+      <label>Date<input id="evdate" type="date" required></label>
+      <label>From<select id="evfrom"></select></label>
+      <label>To<select id="evto"></select></label>
+      <button type="submit">Add event</button>
+    </form>
+    <div id="events"></div>
+  </div>
+
+  <div class="card">
+    <h2>Long-range outlook: odds for the next 15 days</h2>
+    <div class="sub" id="lrsub">Loading the long-range runs…</div>
+    <div class="scroll"><table class="data" id="lrtable"></table></div>
+  </div>
+
+  <div class="card">
     <h2 id="trendtitle">How the forecast for this hour has changed</h2>
     <div class="sub" id="trendsub"></div>
     <div id="trendwrap" style="position:relative"><svg id="trend" role="img" aria-label="Forecast trend for the selected hour"></svg></div>
@@ -174,20 +205,22 @@ summary{cursor:pointer;color:var(--ink2);font-size:13px}
   </div>
 
   <div class="card note">
-    <h2 style="color:var(--ink)">How the score works (version 0.4, partly calibrated)</h2>
+    <h2 style="color:var(--ink)">How the score works (version 0.5, partly calibrated)</h2>
     <ul>
       <li><b>Overall score</b>: the highest of seven hazard scores for that hour: severe storms, ice, snow, flooding rain, wind, cold and heat. The day's number is its worst hour, and the tile names which hazard is driving it. Today's number only counts the hours still ahead.</li>
       <li><b>Severe storm score</b>: an environment score (how dangerous a storm would be if one formed) scaled by how likely the models are to have storms near that hour. The environment is the larger of a tornado score and a wind/hail score.</li>
       <li><b>What the severe score has meant</b>: tested on 2021 to 2025 at 16 cities against tornado reports. A tornado within 25 miles happened on about 0.1% of days scoring under 3, 1% at 3 to 5, 6% at 5 to 7, 17% at 7 to 9 and 21% at 9 or more. The score is not capped, so a historic day can run past 10.</li>
       <li><b>Labels</b>: under 1.5 no concerns, 1.5 to 4 minor, 4 to 6.5 have a plan, 6.5 to 8.5 stay home if you can, 8.5 and up stay inside.</li>
       <li><b>Winter, rain, wind, cold and heat scores</b> use fixed thresholds set for north Georgia and have not been tested against past events yet.</li>
+      <li><b>Long-range odds</b>: the European model is run 51 times with slightly different starting conditions. The odds are the share of those runs that reach a given score on a given day. It is a coarser model, so it tends to understate severe storms; treat storm odds past a week as a floor.</li>
+      <li><b>Air quality</b>: the US air quality index lowers the outdoor rating when it passes 100. Pollen is not included because the data source only covers Europe.</li>
       <li><b>Model range</b>: a narrow band means the models agree. A wide band means the timing or strength is uncertain. Beyond two days only the global models reach, so fewer models are averaged.</li>
       <li><b>Colors in the tables</b>: green means that item is contributing little, yellow some, red fully. The text above the tables says the same thing in words.</li>
       <li><b>Run-to-run tracking and model grading</b>: each time <code>python3 sws.py log</code> runs it saves the scores and every model's forecast, then grades them as the hours arrive.</li>
       <li><b>Rotation and shear are estimates</b> built from winds at five heights, so they are coarser than what forecasters use.</li>
       <li><b>This is a planning aid.</b> It does not replace watches and warnings. If a warning is issued for you, act on the warning.</li>
     </ul>
-    <div class="sub" style="margin-top:8px">Model data: <a href="https://open-meteo.com/">Open-Meteo</a> (HRRR, RRFS, GFS, ECMWF, GEM, ICON). Alerts: <a href="https://www.weather.gov/">National Weather Service</a>.</div>
+    <div class="sub" style="margin-top:8px">Model, ensemble and air quality data: <a href="https://open-meteo.com/">Open-Meteo</a> (HRRR, RRFS, GFS, ECMWF, GEM, ICON; ECMWF 51-member ensemble; CAMS air quality). Alerts: <a href="https://www.weather.gov/">National Weather Service</a>.</div>
   </div>
 </main>
 
@@ -322,7 +355,7 @@ function finishModel(sc,h){
     hz.cold=pw(32-feels,COLD_PTS);
     hz.heat=pw(feels-85,HEAT_PTS);
     let top='storm';for(const k of HAZ){if(hz[k]>hz[top])top=k;}
-    s.hz=hz;s.overall=hz[top];s.driver=top;s.feels=feels;s.gust=gust;s.ice12=ice12;s.sn12=sn12;s.r24=r24;s.rate=pr[i];
+    s.hz=hz;s.overall=hz[top];s.driver=top;s.feels=feels;s.gust=gust;s.ice12=ice12;s.sn12=sn12;s.r24=r24;s.rate=pr[i];s.snowIn=sn[i];s.iceIn=ice[i];
     const pp=g('precipitation_probability',i);
     let out=pw(feels,OUT_T)*(1-0.85*Math.max(pp!=null?pp/100*0.8:0,Math.min(1,pr[i]*25.4/0.5)))*pw(gust,OUT_W);
     if(s.overall>=3)out=Math.min(out,Math.max(0,10-s.overall*1.2));
@@ -347,8 +380,19 @@ function outLabel(x){
 }
 
 /* ---------- state ---------- */
-let loc=DEFAULT_LOC, data=null, selHour=null, selDay=null, selHaz='overall', range=3;
+let loc=DEFAULT_LOC, data=null, ens=null, aq={}, selHour=null, selDay=null, selHaz='overall', range=3;
+let saved=[], events=[];
 try{const s=JSON.parse(localStorage.getItem('sws_loc'));if(s&&isFinite(s.lat)&&isFinite(s.lon))loc=s;}catch(e){}
+try{saved=JSON.parse(localStorage.getItem('sws_saved'))||[];}catch(e){}
+try{events=JSON.parse(localStorage.getItem('sws_events'))||[];}catch(e){}
+const sameLoc=(a,b)=>Math.abs(a.lat-b.lat)<0.005&&Math.abs(a.lon-b.lon)<0.005;
+if(!saved.some(l=>sameLoc(l,DEFAULT_LOC)))saved.unshift(DEFAULT_LOC);
+if(!saved.some(l=>sameLoc(l,loc)))saved.push(loc);
+const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}};
+const ENS_VARS=['temperature_2m','dew_point_2m','precipitation','snowfall','weather_code','wind_speed_10m','wind_direction_10m','wind_gusts_10m','cape']
+  .concat([925,850,700,500].flatMap(l=>['wind_speed_'+l+'hPa','wind_direction_'+l+'hPa','geopotential_height_'+l+'hPa']));
+const aqWord=a=>a<=50?'good':a<=100?'moderate':a<=150?'unhealthy for sensitive groups':a<=200?'unhealthy':'very unhealthy';
+const aqFactor=a=>a==null||a<=100?1:a<=150?0.7:a<=200?0.4:0.2;
 const $=id=>document.getElementById(id);
 const f1=x=>x==null||!isFinite(x)?'–':x.toFixed(1);
 const f2=x=>x==null||!isFinite(x)?'–':x.toFixed(2);
@@ -363,7 +407,11 @@ async function load(){
   $('status').textContent='Loading model data…';
   $('where').textContent=loc.name+' ('+loc.lat.toFixed(2)+', '+loc.lon.toFixed(2)+')';
   const base='https://api.open-meteo.com/v1/forecast?latitude='+loc.lat+'&longitude='+loc.lon+'&hourly='+VARS.join(',')+'&forecast_days='+FORECAST_DAYS+'&past_days=1&wind_speed_unit=ms&timezone=auto&models=';
+  const myLoc=loc;ens=null;aq={};
+  const aqP=fetch('https://air-quality-api.open-meteo.com/v1/air-quality?latitude='+loc.lat+'&longitude='+loc.lon+'&hourly=us_aqi&forecast_days=5&timezone=auto').then(r=>r.json()).then(j=>{if(j.hourly)j.hourly.time.forEach((t,i)=>{if(j.hourly.us_aqi[i]!=null)aq[t]=j.hourly.us_aqi[i];});}).catch(()=>{});
   const results=await Promise.allSettled(MODELS.map(([id])=>fetch(base+id).then(r=>r.json())));
+  await aqP;
+  if(myLoc!==loc)return;
   const all=[];let times=null,offset=0;
   results.forEach((r,ix)=>{
     if(r.status!=='fulfilled'||!r.value||r.value.error||!r.value.hourly)return;
@@ -386,7 +434,8 @@ async function load(){
     let top='storm';HAZ.forEach(k=>{if(H.hz[k]>H.hz[top])top=k;});
     const ov=v.map(x=>x.overall);
     H.overall=H.hz[top];H.driver=top;H.mn.overall=Math.min(...ov);H.mx.overall=Math.max(...ov);
-    const o=v.map(x=>x.out);H.out=avg(x=>x.out);H.mn.out=Math.min(...o);H.mx.out=Math.max(...o);
+    H.aqi=aq[t]!=null?aq[t]:null;const af=aqFactor(H.aqi);
+    const o=v.map(x=>x.out*af);H.out=avg(x=>x.out)*af;H.mn.out=Math.min(...o);H.mx.out=Math.max(...o);
     H.env=avg(x=>x.env);H.tor=avg(x=>x.tor);H.sev=avg(x=>x.sev);H.trig=avg(x=>x.trigw);
     H.tF=avg(x=>x.tF);H.tdF=avg(x=>x.tdF);H.feels=avg(x=>x.feels);H.gust=avg(x=>x.gust);
     H.rate=avg(x=>x.rate);H.r24=avg(x=>x.r24);H.sn12=avg(x=>x.sn12);H.ice12=avg(x=>x.ice12);
@@ -402,6 +451,7 @@ async function load(){
   $('status').textContent='Updated '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+' from '+models.length+' of '+MODELS.length+' models: '+models.map(m=>m.name).join(', ')+'.';
   render();
   loadAlerts();
+  loadEnsemble();
 }
 async function loadAlerts(){
   const box=$('alerts'),list=$('alertlist');
@@ -495,14 +545,16 @@ function renderDay(){
   h+='<div class="kv"><b>Outdoors:</b> '+(s.out==null?'not enough daytime hours left to rate.':outLabel(s.out)+' ('+f1(s.out)+' of 10)'+(s.out>=4&&s.ow!=null?'. Best stretch '+hourLabel(data.times[s.ow])+' to '+hourLabel(data.times[Math.min(s.ow+4,data.times.length-1)]):'')+'.')+'</div>';
   h+='<div class="kv"><b>Confidence:</b> '+s.agree+' (range '+f1(s.min)+' to '+f1(s.max)+')'+(s.minN<=4?'; only '+s.minN+' models reach this far out, so treat it as an early look.':'.')+'</div>';
   h+='<div class="kv"><b>Temperatures:</b> high '+f0(s.hiAll)+'°F, low '+f0(s.loAll)+'°F.</div>';
+  const aqs=dayIdx(selDay).map(i=>data.hours[i].aqi).filter(x=>x!=null);
+  if(aqs.length){const a=Math.max(...aqs);h+='<div class="kv"><b>Air quality:</b> index peaks at '+f0(a)+' ('+aqWord(a)+').</div>';}
   const tw=tileWhy(s.pk);if(tw)h+='<div class="kv"><b>Storm ingredients at the peak hour:</b> '+tw+'</div>';
   const tr=dayTrend(selDay,s.score);if(tr)h+='<div class="kv"><b>Trend:</b> '+tr+'</div>';
   $('daydetail').innerHTML=h;
   $('daychips').innerHTML=HAZ.map(k=>'<span class="chip" style="background:'+heat(s.peaks[k]/10)+'">'+HAZNAME[k]+' '+f1(s.peaks[k])+'</span>').join('');
 }
 // One plain sentence on how to dress, from feels-like temperature, wind and rain during waking hours.
-function wearLine(idx,isToday){
-  const hrs=idx.filter(i=>{const h=+data.times[i].slice(11,13);return h>=7&&h<=21;});
+function wearLine(idx,isToday,exact){
+  const hrs=exact?idx:idx.filter(i=>{const h=+data.times[i].slice(11,13);return h>=7&&h<=21;});
   if(hrs.length<2)return isToday?'The day is nearly over. Overnight low near '+f0(Math.min(...idx.map(i=>data.hours[i].tF)))+'°F.':'';
   const H=i=>data.hours[i];
   const word=t=>t>=85?'hot':t>=75?'warm':t>=62?'mild':t>=50?'cool':t>=38?'chilly':t>=25?'cold':'very cold';
@@ -661,7 +713,7 @@ function explain(H,A){
 /* ---------- run-to-run history (written by sws.py log) ---------- */
 function histRuns(){
   const H=window.SWS_HISTORY;
-  if(!H||!H.runs||Math.abs(H.lat-loc.lat)>0.05||Math.abs(H.lon-loc.lon)>0.05)return [];
+  if(!H||!H.runs||Math.abs(H.lat-loc.lat)>0.08||Math.abs(H.lon-loc.lon)>0.08)return [];
   return H.runs;
 }
 function runLabel(at){const [y,mo,d]=at.slice(0,10).split('-').map(Number);const h=+at.slice(11,13),mi=at.slice(14,16);
@@ -719,7 +771,115 @@ function renderScorecard(){
   });
   tbl.innerHTML=h;
 }
-function render(){if(!data)return;renderTiles();renderDay();renderControls();renderChart();renderTables();renderTrend();renderScorecard();}
+/* ---------- saved locations ---------- */
+function renderLocs(){
+  $('locchips').innerHTML=saved.map((l,i)=>'<span class="chip'+(sameLoc(l,loc)?' on':'')+'"><button type="button" data-i="'+i+'">'+esc(l.name)+'</button>'+(saved.length>1?'<button type="button" class="x" data-x="'+i+'" aria-label="Remove '+esc(l.name)+'">×</button>':'')+'</span>').join('');
+  $('locchips').querySelectorAll('button[data-i]').forEach(b=>b.onclick=()=>{loc=saved[+b.dataset.i];store('sws_loc',loc);selDay=null;renderLocs();load();});
+  $('locchips').querySelectorAll('button[data-x]').forEach(b=>b.onclick=()=>{const gone=saved.splice(+b.dataset.x,1)[0];store('sws_saved',saved);if(sameLoc(gone,loc)){loc=saved[0];store('sws_loc',loc);selDay=null;load();}renderLocs();});
+}
+
+/* ---------- long-range ensemble ---------- */
+const quant=(a,p)=>{const b=a.slice().sort((x,y)=>x-y);const k=(b.length-1)*p,f=Math.floor(k);return b[f]+(b[Math.min(b.length-1,f+1)]-b[f])*(k-f);};
+async function loadEnsemble(){
+  const myLoc=loc;
+  $('lrsub').textContent='Loading 51 long-range runs…';$('lrtable').innerHTML='';
+  try{
+    const j=await fetch('https://ensemble-api.open-meteo.com/v1/ensemble?latitude='+loc.lat+'&longitude='+loc.lon+'&hourly='+ENS_VARS.join(',')+'&forecast_days=16&past_days=1&wind_speed_unit=ms&timezone=auto&models=ecmwf_ifs025').then(r=>r.json());
+    if(myLoc!==loc)return;
+    if(j.error||!j.hourly)throw new Error(j.reason||'no data');
+    const times=j.hourly.time,ids=new Set();
+    Object.keys(j.hourly).forEach(k=>{const m=k.match(/^temperature_2m(_member(\d+))?$/);if(m)ids.add(m[2]||'');});
+    const members=[];
+    ids.forEach(id=>{
+      const h={time:times};ENS_VARS.forEach(v=>{h[v]=j.hourly[id===''?v:v+'_member'+id];});
+      const sc=finishModel(times.map((t,i)=>scoreHour(h,i,j.elevation||0)),h);
+      if(sc.some(x=>x))members.push(sc);
+    });
+    if(!members.length)throw new Error('no members');
+    const first=times[0].slice(0,10),dates=[...new Set(times.map(t=>t.slice(0,10)))].filter(d=>d!==first);
+    const days=dates.map(d=>{
+      const idx=times.map((t,i)=>i).filter(i=>times[i].startsWith(d));
+      const rows=[];
+      members.forEach(sc=>{
+        const v=idx.map(i=>sc[i]).filter(x=>x);if(v.length<12)return;
+        let pk=v[0];v.forEach(x=>{if(x.overall>pk.overall)pk=x;});
+        rows.push({peak:pk.overall,driver:pk.driver,hi:Math.max(...v.map(x=>x.tF)),lo:Math.min(...v.map(x=>x.tF)),rain:v.reduce((a,x)=>a+x.rate,0),snow:v.reduce((a,x)=>a+x.snowIn,0),ice:v.reduce((a,x)=>a+x.iceIn,0)});
+      });
+      if(rows.length<10)return null;
+      const share=f=>rows.filter(f).length/rows.length;
+      const cnt={};rows.filter(r=>r.peak>=(share(r=>r.peak>=4)>0?4:1.5)).forEach(r=>{cnt[r.driver]=(cnt[r.driver]||0)+1;});
+      const drv=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0]||null;
+      const his=rows.map(r=>r.hi);
+      return {d,n:rows.length,p4:share(r=>r.peak>=4),p65:share(r=>r.peak>=6.5),med:quant(rows.map(r=>r.peak),0.5),drv,
+        hi:quant(his,0.5),hi10:quant(his,0.1),hi90:quant(his,0.9),lo:quant(rows.map(r=>r.lo),0.5),
+        pRain:share(r=>r.rain>=0.1),pSnow:share(r=>r.snow>=0.5),pIce:share(r=>r.ice>=0.01)};
+    }).filter(x=>x);
+    ens={times,members,days};
+    renderLong();renderEvents();
+  }catch(e){if(myLoc===loc){$('lrsub').textContent='The long-range runs did not load ('+e.message+'). Press Refresh to try again.';}}
+}
+function renderLong(){
+  if(!ens)return;
+  $('lrsub').textContent='Share of '+ens.members.length+' runs of the European ensemble that reach each level on each day. Days further out are less certain; the high-temperature range shows how much the runs disagree.';
+  const pc=x=>f0(x*100)+'%';
+  const cell=(x,scale)=>'<td style="background:'+heat(Math.min(1,x*scale))+'">'+pc(x)+'</td>';
+  let h='<tr><th>Day</th><th title="Share of runs with an overall score of 4 or more">Chance of a plan-worthy hazard (4+)</th><th title="Share of runs with an overall score of 6.5 or more">Chance of stay-home weather (6.5+)</th><th>Typical peak score</th><th>Most likely hazard</th><th>High (°F)</th><th>Likely range</th><th>Low (°F)</th><th>Rain chance</th><th>Snow chance</th><th>Ice chance</th><th>Confidence</th></tr>';
+  ens.days.forEach((r,k)=>{
+    const spread=r.hi90-r.hi10,conf=(k>=10||spread>=14)?'Low':(k>=6||spread>=8)?'Medium':'High';
+    h+='<tr><td>'+esc(dayLabel(r.d,true))+'</td>'+cell(r.p4,2)+cell(r.p65,3)+'<td>'+f1(r.med)+'</td><td>'+(r.drv&&(r.p4>0||r.med>=1.5)?HAZNAME[r.drv]:'–')+'</td><td>'+f0(r.hi)+'</td><td>'+f0(r.hi10)+' to '+f0(r.hi90)+'</td><td>'+f0(r.lo)+'</td>'+
+      '<td>'+pc(r.pRain)+'</td>'+(r.pSnow>0?cell(r.pSnow,2):'<td>'+pc(0)+'</td>')+(r.pIce>0?cell(r.pIce,2):'<td>'+pc(0)+'</td>')+'<td>'+conf+'</td></tr>';
+  });
+  $('lrtable').innerHTML=h;
+}
+
+/* ---------- event planner ---------- */
+function initPlanner(){
+  const opt=(sel,def)=>{let h='';for(let k=0;k<24;k++)h+='<option value="'+k+'"'+(k===def?' selected':'')+'>'+((k%12)||12)+(k<12?' AM':' PM')+'</option>';$(sel).innerHTML=h;};
+  opt('evfrom',17);opt('evto',21);
+  $('evform').onsubmit=ev=>{
+    ev.preventDefault();
+    const d=$('evdate').value;if(!d)return;
+    let a=+$('evfrom').value,b=+$('evto').value;if(b<=a)b=Math.min(24,a+1);
+    events.push({name:$('evname').value.trim()||'Event',date:d,from:a,to:b});
+    events.sort((x,y)=>(x.date+String(x.from).padStart(2,'0')).localeCompare(y.date+String(y.from).padStart(2,'0')));
+    store('sws_events',events);$('evname').value='';renderEvents();
+  };
+}
+function renderEvents(){
+  if(!data)return;
+  const today=data.days[0];
+  $('evdate').min=today;if(!$('evdate').value)$('evdate').value=data.days[Math.min(1,data.days.length-1)];
+  events=events.filter(e=>e.date>=today);store('sws_events',events);
+  const hl=k=>((k%12)||12)+(k<12?' AM':' PM');
+  $('events').innerHTML=events.map((e,n)=>{
+    const inWin=t=>t.startsWith(e.date)&&+t.slice(11,13)>=e.from&&+t.slice(11,13)<e.to;
+    let body='';
+    const idx=data.times.map((t,i)=>i).filter(i=>inWin(data.times[i])&&data.hours[i].n>0);
+    if(idx.length){
+      const H=i=>data.hours[i];let pk=idx[0];idx.forEach(i=>{if(H(i).overall>H(pk).overall)pk=i;});
+      const [lab]=label(H(pk).overall);
+      const pps=idx.map(i=>H(i).pp).filter(x=>x!=null),rain=idx.reduce((a,i)=>a+H(i).rate,0);
+      const out=idx.reduce((a,i)=>a+H(i).out,0)/idx.length;
+      body+='<div class="kv"><b>Score '+f1(H(pk).overall)+' ('+lab+')</b>'+(H(pk).overall>=1.5?': '+HAZNAME[H(pk).driver]+', worst around '+hourLabel(H(pk).t):'')+'. Outdoor rating '+f1(out)+' of 10.</div>';
+      body+='<div class="kv">Feels like '+f0(Math.min(...idx.map(i=>H(i).feels)))+' to '+f0(Math.max(...idx.map(i=>H(i).feels)))+'°F, gusts to '+f0(Math.max(...idx.map(i=>H(i).gust)))+' mph'+(pps.length?', rain chance up to '+f0(Math.max(...pps))+'%':'')+(rain>=0.01?' ('+f2(rain)+' in expected)':'')+'. Models '+(Math.min(...idx.map(i=>H(i).n)))+'.</div>';
+      const wl=wearLine(idx,false,true);if(wl)body+='<div class="kv"><b>What to wear:</b> '+wl+'</div>';
+      const runs=histRuns().map(r=>{const v=Object.keys(r.h).filter(inWin).map(t=>r.h[t][0]);return v.length?{at:r.at,pk:Math.max(...v)}:null;}).filter(x=>x);
+      if(runs.length>=2){const d=H(pk).overall-runs[0].pk;body+='<div class="kv"><b>Trend:</b> '+(Math.abs(d)<0.3?'steady':d>0?'up '+f1(d):'down '+f1(-d))+' since '+esc(runLabel(runs[0].at))+' (was '+f1(runs[0].pk)+').</div>';}
+    }
+    if(ens){
+      const ei=ens.times.map((t,i)=>i).filter(i=>inWin(ens.times[i]));
+      const rows=[];
+      ens.members.forEach(sc=>{const v=ei.map(i=>sc[i]).filter(x=>x);if(!v.length)return;rows.push({pk:Math.max(...v.map(x=>x.overall)),rain:v.reduce((a,x)=>a+x.rate,0),f:v.reduce((a,x)=>a+x.feels,0)/v.length});});
+      if(rows.length>=10){
+        const sh=f=>f0(100*rows.filter(f).length/rows.length)+'%',fs=rows.map(r=>r.f);
+        body+='<div class="kv"><b>Odds from '+rows.length+' long-range runs:</b> measurable rain '+sh(r=>r.rain>=0.01)+', a hazard score of 4 or more '+sh(r=>r.pk>=4)+', feels like '+f0(quant(fs,0.1))+' to '+f0(quant(fs,0.9))+'°F.</div>';
+      }else if(!idx.length)body+='<div class="kv">Beyond the 15-day range.</div>';
+    }else if(!idx.length)body+='<div class="kv">Waiting for the long-range runs…</div>';
+    return '<div class="event"><h3><span>'+esc(e.name)+': '+esc(dayLabel(e.date))+', '+hl(e.from)+' to '+hl(e.to%24)+'</span><button type="button" data-ev="'+n+'" aria-label="Remove event">Remove</button></h3>'+body+'</div>';
+  }).join('');
+  $('events').querySelectorAll('button[data-ev]').forEach(b=>b.onclick=()=>{events.splice(+b.dataset.ev,1);store('sws_events',events);renderEvents();});
+}
+function render(){if(!data)return;renderLocs();renderTiles();renderDay();renderControls();renderChart();renderTables();renderEvents();renderLong();renderTrend();renderScorecard();}
 
 /* ---------- events ---------- */
 $('refresh').onclick=()=>load();
@@ -728,8 +888,8 @@ $('locform').onsubmit=async ev=>{
   const q=$('q').value.trim();if(!q)return;
   $('status').textContent='Looking up "'+q+'"…';
   try{
-    const m=q.match(/^\s*(-?\d+(\.\d+)?)\s*,\s*(-?\d+(\.\d+)?)\s*$/);
-    if(m){loc={name:'Custom point',lat:+m[1],lon:+m[3]};}
+    const m=q.match(/^\s*(?:([^:]+):)?\s*(-?\d+(\.\d+)?)\s*,\s*(-?\d+(\.\d+)?)\s*$/);
+    if(m){loc={name:(m[1]||'').trim()||('Point '+(+m[2]).toFixed(2)+', '+(+m[4]).toFixed(2)),lat:+m[2],lon:+m[4]};}
     else{
       const parts=q.split(',').map(s=>s.trim());
       const j=await fetch('https://geocoding-api.open-meteo.com/v1/search?count=10&language=en&name='+encodeURIComponent(parts[0])).then(r=>r.json());
@@ -738,12 +898,16 @@ $('locform').onsubmit=async ev=>{
       if(!rs.length){$('status').textContent='No match for "'+q+'". Try "City, State" or "lat, lon".';return;}
       loc={name:rs[0].name+(rs[0].admin1?', '+rs[0].admin1:''),lat:rs[0].latitude,lon:rs[0].longitude};
     }
-    try{localStorage.setItem('sws_loc',JSON.stringify(loc));}catch(e){}
-    selDay=null;load();
+    store('sws_loc',loc);
+    const at=saved.findIndex(l=>sameLoc(l,loc));if(at>=0)saved[at]=loc;else saved.push(loc);
+    if(saved.length>8)saved.splice(1,saved.length-8);
+    store('sws_saved',saved);$('q').value='';
+    selDay=null;renderLocs();load();
   }catch(e){$('status').textContent='Location lookup failed. Check your connection.';}
 };
 const STATE={AL:'Alabama',AK:'Alaska',AZ:'Arizona',AR:'Arkansas',CA:'California',CO:'Colorado',CT:'Connecticut',DE:'Delaware',FL:'Florida',GA:'Georgia',HI:'Hawaii',ID:'Idaho',IL:'Illinois',IN:'Indiana',IA:'Iowa',KS:'Kansas',KY:'Kentucky',LA:'Louisiana',ME:'Maine',MD:'Maryland',MA:'Massachusetts',MI:'Michigan',MN:'Minnesota',MS:'Mississippi',MO:'Missouri',MT:'Montana',NE:'Nebraska',NV:'Nevada',NH:'New Hampshire',NJ:'New Jersey',NM:'New Mexico',NY:'New York',NC:'North Carolina',ND:'North Dakota',OH:'Ohio',OK:'Oklahoma',OR:'Oregon',PA:'Pennsylvania',RI:'Rhode Island',SC:'South Carolina',SD:'South Dakota',TN:'Tennessee',TX:'Texas',UT:'Utah',VT:'Vermont',VA:'Virginia',WA:'Washington',WV:'West Virginia',WI:'Wisconsin',WY:'Wyoming'};
 let rz;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(data){renderChart();renderTrend();}},120);});
+initPlanner();renderLocs();
 load();
 </script>
 </body>
