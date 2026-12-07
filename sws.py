@@ -361,11 +361,10 @@ def cmd_verify(quiet=False):
         print("No forecast log yet. Run: python3 sws.py log"); return 1
     rows = [r for f in logs for r in csv.DictReader(open(os.path.join(HERE, f)))]
     obs = {r["valid"]: r for r in csv.DictReader(open(op))} if os.path.exists(op) else {}
-    truth = {}                                             # HRRR's 0-1 hour forecast stands in for "what happened" aloft
+    truth = {}                                             # HRRR's current-hour analysis stands in for "what happened" aloft
     for r in rows:
-        if r["model"] == "HRRR" and int(r["lead_h"]) <= 1:
-            if r["valid"] not in truth or int(r["lead_h"]) == 0:
-                truth[r["valid"]] = r
+        if r["model"] == "HRRR" and int(r["lead_h"]) == 0:
+            truth[r["valid"]] = r
     acc = {}
     for r in rows:
         lead = int(r["lead_h"])
@@ -393,7 +392,7 @@ def cmd_verify(quiet=False):
         f.write("window.SWS_SCORECARD=" + json.dumps(out, separators=(",", ":")) + ";\n")
     lines = ["Model scorecard - %d logged runs (updated %s)" % (out["runs"], out["updated"]),
              "Temperature and dew point are checked against the nearest NWS station.",
-             "Tornado-environment score, CAPE and rotation are checked against HRRR's 0-1 hour forecast (so HRRR has a home advantage there).", ""]
+             "Tornado-environment score, CAPE and rotation are checked against HRRR's current-hour analysis (so HRRR has a home advantage there).", ""]
     for b in out["buckets"]:
         lines += ["Lead time %s" % b, "  model   temp err  temp bias  dewpt err  dewpt bias  score err  score bias  CAPE err  rotation err   n(obs) n(aloft)"]
         for m in out["models"]:

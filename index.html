@@ -675,7 +675,7 @@ function renderTrend(){
 function renderScorecard(){
   const S=window.SWS_SCORECARD,sub=$('scsub'),tbl=$('sctable');
   if(!S||!S.cells||!Object.keys(S.cells).length){tbl.innerHTML='';sub.innerHTML='No scorecard yet. Each <code>python3 sws.py log</code> run saves every model\'s forecast; once those hours arrive they are graded automatically. Expect useful numbers after a few days of hourly logging.';return;}
-  sub.textContent='Average miss by model and lead time, from '+S.runs+' logged runs (updated '+S.updated+'). Lower is better. Temperature and dew point are graded against the nearest NWS station; the tornado-environment score is graded against HRRR\'s 0 to 1 hour forecast, so HRRR has a home advantage in that column.';
+  sub.textContent='Average miss by model and lead time, from '+S.runs+' logged runs (updated '+S.updated+'). Lower is better. Temperature and dew point are graded against the nearest NWS station; the tornado-environment score is graded against HRRR\'s current-hour analysis, so HRRR has a home advantage in that column.';
   let h='<tr><th>Model</th>'+S.buckets.map(b=>'<th>Temp miss (°F), '+b+'</th><th>Dew pt miss (°F), '+b+'</th><th>Score miss, '+b+'</th>').join('')+'<th>Graded hours</th></tr>';
   const col={};S.buckets.forEach(b=>['temp_mae','dew_mae','tor_mae'].forEach(k=>{const v=S.models.map(m=>(S.cells[m+'|'+b]||{})[k]).filter(x=>x!=null);col[b+k]=v.length>1?[Math.min(...v),Math.max(...v)]:null;}));
   S.models.forEach(m=>{
