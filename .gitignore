@@ -1,0 +1,4 @@
+__pycache__/
+backtest_hourly/
+backtest_cache/
+.DS_Store
