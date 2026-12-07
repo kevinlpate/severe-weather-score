@@ -217,7 +217,7 @@ def finish_model(sc, h):
         out = pw(feels, OUT_T) * (1 - 0.85 * max((pp / 100 * 0.8) if pp is not None else 0.0, min(1.0, pr[i] * 25.4 / 0.5))) * pw(gust, OUT_W)
         if hz[top] >= 3:
             out = min(out, max(0.0, 10 - hz[top] * 1.2))
-        s.update(hz=hz, overall=hz[top], driver=top, feels=feels, gust=gust, out=out)
+        s.update(hz=hz, overall=hz[top], driver=top, feels=feels, gust=gust, out=out, rate=pr[i], pp=pp)
     return sc
 
 
@@ -326,6 +326,7 @@ def cmd_log():
         print("Scorecard not updated (%s)." % e)
     try:
         send_alerts(hours, now_local)
+        send_daily(times, per_model, hours, now_local)
     except Exception as e:
         print("Alert step failed (%s)." % e)
     today = stamp[:10]
@@ -343,8 +344,8 @@ def band_of(score):
             return level
     return 0
 
-def push(title, body, priority="default", tags="cloud"):
-    topic = (os.environ.get("NTFY_TOPIC") or "").strip()
+def push(title, body, priority="default", tags="cloud", env="NTFY_TOPIC"):
+    topic = (os.environ.get(env) or "").strip()
     if not topic:
         return False
     r = subprocess.run(["curl", "-sS", "--max-time", "30", "-o", os.devnull, "-H", "Title: " + title, "-H", "Priority: " + priority,
@@ -387,10 +388,76 @@ def send_alerts(hours, now_local):
     json.dump(state, open(sp, "w"))
     print("Alerts sent: %d." % sent)
 
+def wear_line(rows):
+    """Plain sentence on how to dress. rows: model-average hours (t, tF, feels, gust, pp, rate, snow, ice). Mirrors the page."""
+    if len(rows) < 2:
+        return ""
+    word = lambda t: "hot" if t >= 85 else "warm" if t >= 75 else "mild" if t >= 62 else "cool" if t >= 50 else "chilly" if t >= 38 else "cold" if t >= 25 else "very cold"
+    gear = lambda t: ("short sleeves" if t >= 80 else "short sleeves or a light layer" if t >= 65 else "long sleeves or a light jacket" if t >= 52
+                      else "a jacket" if t >= 40 else "a warm coat" if t >= 28 else "a heavy coat, hat and gloves")
+    hl = lambda t: "%d %s" % (int(t[11:13]) % 12 or 12, "AM" if int(t[11:13]) < 12 else "PM")
+    hi = max(rows, key=lambda r: r["tF"])
+    lo = min(rows, key=lambda r: r["feels"])
+    hiT, hiFeel, loFeel, gust = hi["tF"], hi["feels"], lo["feels"], max(r["gust"] for r in rows)
+    windy = gust >= 25
+    out = "%s (high %.0f F)" % (word(hiT).capitalize(), hiT)
+    if hiT - hiFeel >= 5 and word(hiFeel) != word(hiT):
+        out += ", but %s, so it will feel %s (about %.0f F). Dress for %s: %s." % ("windy" if windy else "breezy", word(hiFeel), hiFeel, word(hiFeel), gear(hiFeel))
+    elif hiFeel - hiT >= 5:
+        out += ", and the humidity makes it feel like %.0f F. Dress light: %s." % (hiFeel, gear(hiFeel))
+    else:
+        out += (" and windy (gusts to %.0f mph)" % gust if windy else "") + ". Wear %s." % gear(hiFeel)
+    if hiFeel - loFeel >= 15 and lo is not hi:
+        out += " It feels like %.0f F around %s" % (loFeel, hl(lo["t"])) + (", so add %s for then." % gear(loFeel) if gear(loFeel) != gear(hiFeel) else ".")
+    wet = [r for r in rows if (r["pp"] is not None and r["pp"] >= 50) or r["rate"] >= 0.02]
+    if any(r["ice"] >= 1 for r in rows):
+        out += " Ice is possible: wear shoes with grip."
+    elif any(r["snow"] >= 1 for r in rows):
+        out += " Snow is possible: waterproof shoes."
+    elif wet:
+        out += " Rain is likely %s: bring a rain jacket or umbrella." % (
+            "much of the day" if len(wet) >= len(rows) * 0.6 else "around " + hl(wet[0]["t"]) + (" to " + hl(wet[-1]["t"]) if len(wet) > 1 else ""))
+    return out
+
+def send_daily(times, per_model, hours, now_local, force=False):
+    """One what-to-wear message each morning (first run between 6 and 10 AM) to the NTFY_TOPIC_DAILY topic."""
+    if not (os.environ.get("NTFY_TOPIC_DAILY") or "").strip():
+        return
+    today = now_local.strftime("%Y-%m-%d")
+    sp = os.path.join(HERE, "daily_state.json")
+    last = json.load(open(sp)).get("sent") if os.path.exists(sp) else None
+    if not force and (last == today or not (6 <= now_local.hour < 10)):
+        return
+    rows = []
+    for i, t in enumerate(times):
+        if not t.startswith(today) or not (7 <= int(t[11:13]) <= 21):
+            continue
+        v = [m[i] for m in per_model if i < len(m) and m[i]]
+        if not v:
+            continue
+        avg = lambda k: sum(x[k] for x in v) / len(v)
+        pps = [x["pp"] for x in v if x["pp"] is not None]
+        rows.append({"t": t, "tF": avg("tF"), "feels": avg("feels"), "gust": avg("gust"), "rate": avg("rate"),
+                     "pp": sum(pps) / len(pps) if pps else None,
+                     "snow": sum(x["hz"]["snow"] for x in v) / len(v), "ice": sum(x["hz"]["ice"] for x in v) / len(v)})
+    line = wear_line(rows)
+    if not line:
+        return
+    pk = max(((v[0], v[7], t) for t, v in hours.items() if t.startswith(today)), default=None)
+    body = line
+    if pk and pk[0] >= 4:
+        hr = int(pk[2][11:13])
+        body += " Weather score %.1f (%s), worst around %d %s." % (pk[0], HAZNAME[pk[1]], hr % 12 or 12, "AM" if hr < 12 else "PM")
+    title = "Today: " + line.split(".")[0].split(",")[0]
+    if push(title, body, "default", "coat", env="NTFY_TOPIC_DAILY"):
+        json.dump({"sent": today}, open(sp, "w"))
+        print("Daily what-to-wear message sent.")
+
 def cmd_testalert():
-    ok = push("Severe Weather Score: test", "If you can read this, alerts are set up. Tap to open the page.")
-    print("Test alert sent." if ok else "No alert sent. Is NTFY_TOPIC set?")
-    return 0 if ok else 1
+    a = push("Severe Weather Score: test", "If you can read this, hazard alerts are set up. Tap to open the page.")
+    b = push("What to wear: test", "If you can read this, the morning what-to-wear message is set up.", tags="coat", env="NTFY_TOPIC_DAILY")
+    print("Hazard alert topic: %s. Daily message topic: %s." % ("sent" if a else "not set", "sent" if b else "not set"))
+    return 0 if (a or b) else 1
 
 
 # ---------------- observations and model scorecard ----------------

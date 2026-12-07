@@ -29,6 +29,7 @@ jobs:
       - name: Fetch models, score, grade, alert
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NTFY_TOPIC_DAILY: ${{ secrets.NTFY_TOPIC_DAILY }}
           SWS_LAT: ${{ secrets.SWS_LAT }}
           SWS_LON: ${{ secrets.SWS_LON }}
         run: python3 sws.py log
@@ -36,6 +37,7 @@ jobs:
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.test_alert }}
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NTFY_TOPIC_DAILY: ${{ secrets.NTFY_TOPIC_DAILY }}
         run: python3 sws.py testalert
       - name: Save results
         run: |
