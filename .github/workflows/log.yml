@@ -3,10 +3,11 @@ name: Log forecasts
 on:
   schedule:
     - cron: "7 * * * *"      # every hour at :07 (GitHub may start it late)
+    - cron: "2 9,10 * * *"   # extra run near 5 AM Eastern so the what-to-wear message is not late
   workflow_dispatch:
     inputs:
       test_alert:
-        description: "Send a test push to the phone topic"
+        description: "Send a test alert and a sample what-to-wear message"
         type: boolean
         default: false
   push:
@@ -32,6 +33,7 @@ jobs:
           NTFY_TOPIC_DAILY: ${{ secrets.NTFY_TOPIC_DAILY }}
           SWS_LAT: ${{ secrets.SWS_LAT }}
           SWS_LON: ${{ secrets.SWS_LON }}
+          SWS_FORCE_DAILY: ${{ inputs.test_alert }}
         run: python3 sws.py log
       - name: Test alert
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.test_alert }}
