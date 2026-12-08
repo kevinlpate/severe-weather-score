@@ -1,24 +1,24 @@
-Model scorecard - 10 logged runs (updated 2026-12-07 22:44)
+Model scorecard - 11 logged runs (updated 2026-12-08 02:55)
 Temperature and dew point are checked against the nearest NWS station.
 Tornado-environment score, CAPE and rotation are checked against HRRR's current-hour analysis (so HRRR has a home advantage there).
 
 Lead time 1-6 h
   model   temp err  temp bias  dewpt err  dewpt bias  score err  score bias  CAPE err  rotation err   n(obs) n(aloft)
-  HRRR         0.8       -0.6        2.3        -2.1        0.3         0.3      30.0           8.4       40        5
-  RRFS         2.1       -2.1        2.7        -2.7        0.3         0.3      20.0          21.0       40        5
-  GFS          2.8       -0.3        2.9        -2.9        0.2         0.2      80.0           8.0       40        5
-  ECMWF        1.3       -0.2        1.5         0.1        0.8         0.8     220.0           5.0       40        5
-  GEM          0.9       -0.3        1.9        -0.4        2.6        -2.6     170.0          42.0       40        5
-  ICON         1.9        1.5        1.9        -1.0        0.1        -0.1     100.0          11.0       40        5
+  HRRR         1.0       -0.7        2.2        -2.0        0.3         0.3      30.0           8.4       43        5
+  RRFS         2.2       -2.2        2.6        -2.4        0.3         0.3      20.0          21.0       43        5
+  GFS          2.8       -0.4        3.0        -3.0        0.2         0.2      80.0           8.0       43        5
+  ECMWF        1.4       -0.3        1.7        -0.3        0.8         0.8     220.0           5.0       43        5
+  GEM          1.1       -0.5        1.8        -0.3        2.6        -2.6     170.0          42.0       43        5
+  ICON         1.8        1.3        2.0        -1.1        0.1        -0.1     100.0          11.0       43        5
 
 Lead time 9-24 h
   model   temp err  temp bias  dewpt err  dewpt bias  score err  score bias  CAPE err  rotation err   n(obs) n(aloft)
-  HRRR         4.5       -4.5        2.9        -2.8        0.0         0.0       5.6          11.4       28        9
-  RRFS         3.6       -3.6        2.4        -1.8        0.0         0.0      10.0          21.2       28        9
-  GFS          3.2       -3.2        5.4        -5.4        0.0         0.0       4.4          29.3       28        9
-  ECMWF        2.2       -2.2        4.7        -4.7        0.0         0.0       4.4           6.0       28        9
-  GEM          4.0       -4.0        2.8        -1.1        0.0         0.0       4.4           3.6       28        9
-  ICON         1.3       -1.2        3.1        -2.8        0.0         0.0       4.4          35.6       28        9
+  HRRR         4.4       -4.4        2.9        -2.6        0.0         0.0       5.6          11.4       29        9
+  RRFS         3.6       -3.6        2.4        -1.6        0.0         0.0      10.0          21.2       29        9
+  GFS          3.1       -3.1        5.3        -5.3        0.0         0.0       4.4          29.3       29        9
+  ECMWF        2.1       -2.1        4.7        -4.7        0.0         0.0       4.4           6.0       29        9
+  GEM          4.0       -4.0        2.7        -1.1        0.0         0.0       4.4           3.6       29        9
+  ICON         1.3       -1.2        3.0        -2.8        0.0         0.0       4.4          35.6       29        9
 
 Lead time 36-60 h
   model   temp err  temp bias  dewpt err  dewpt bias  score err  score bias  CAPE err  rotation err   n(obs) n(aloft)
