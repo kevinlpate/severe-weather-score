@@ -1,0 +1,27 @@
+name: Back-test data export
+
+on:
+  push:
+    branches: [main]
+    paths: ["tools/bt_export.py", ".github/workflows/backtest.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch ingredients and label days
+        run: python3 tools/bt_export.py
+      - name: Save
+        if: always()
+        run: |
+          git config user.name "sws-logger"
+          git config user.email "sws-logger@users.noreply.github.com"
+          git add -A backtest_data
+          git diff --cached --quiet || git commit -m "Back-test ingredient data"
+          for i in 1 2 3 4 5; do git pull --rebase -q origin main && git push && break || sleep 7; done

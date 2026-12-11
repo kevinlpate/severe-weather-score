@@ -160,7 +160,7 @@ def score_hour(h, i, elev):
     Lc = clamp((2000 - lcl) / 1000)                          # cloud-base height
     C = 1.0 if cin is None else clamp((250 - abs(cin)) / 200)  # cap
     M = clamp((tdF - 50) / 12)                               # moisture gate
-    out.update(cape=cape, srh1=k["srh1"], shear6=k["shear6"])
+    out.update(cape=cape, srh1=k["srh1"], shear6=k["shear6"], cin=cin)
     out["tor"] = 10 * math.sqrt(I * S6 * R * Lc * C) * M
     out["sev"] = 10 * (I ** 0.6) * (0.25 + 0.75 * S6) * math.sqrt(C)
     out["env"] = max(out["tor"], 0.85 * out["sev"])
@@ -612,7 +612,7 @@ def load_tornadoes(cache_dir):
     return out
 
 def cmd_backtest():
-    cache = os.path.join(HERE, "backtest_hourly")
+    cache = os.path.join(HERE, "backtest_ing")
     os.makedirs(cache, exist_ok=True)
     torn = load_tornadoes(cache)
     hv = [v for v in VARS if v not in ("precipitation_probability", "wind_gusts_10m")]
@@ -649,10 +649,18 @@ def cmd_backtest():
         days = {}
         for i, t in enumerate(h["time"]):
             s = score_hour(h, i, elev)
-            d = days.setdefault(t[:10], {"e": [], "t": [], "s": [], "g": []})
-            for key, k in (("e", "env"), ("t", "tor"), ("s", "sev")):
-                d[key].append(round(s[k], 1) if s else None)
+            d = days.setdefault(t[:10], {k: [] for k in "etsgchrldn"})
+            ok = s is not None and s.get("cape") is not None
+            d["e"].append(round(s["env"], 1) if s else None)
+            d["t"].append(round(s["tor"], 1) if s else None)
+            d["s"].append(round(s["sev"], 1) if s else None)
             d["g"].append(round(s["trig"], 2) if s else None)
+            d["c"].append(round(s["cape"]) if ok else None)                    # CAPE J/kg
+            d["h"].append(round(s["shear6"], 1) if ok else None)               # 0-6 km shear m/s
+            d["r"].append(round(s["srh1"]) if ok else None)                    # 0-1 km helicity
+            d["l"].append(round(s["lcl"]) if ok else None)                     # cloud base m
+            d["d"].append(round(s["tdF"]) if ok else None)                     # dew point F
+            d["n"].append(round(abs(s["cin"])) if ok and s.get("cin") is not None else None)   # cap J/kg
         days = {k: v for k, v in days.items() if any(x is not None for x in v["e"])}
         json.dump({"point": pname, "lat": lat, "lon": lon, "year": yr, "days": days}, open(fp, "w"))
         done += 1
@@ -702,7 +710,7 @@ def auc(scores, labels):
     return (sum(pos) - npos * (npos + 1) / 2) / (npos * nneg) if npos and nneg else float("nan")
 
 def cmd_tune():
-    cache = os.path.join(HERE, "backtest_hourly")
+    cache = os.path.join(HERE, "backtest_ing")
     data = load_cache(cache, load_tornadoes(cache))
     tor = [bool(n) for (_, _, _, n) in data]
     ef2 = [any(m >= 2 for m in n) for (_, _, _, n) in data]
