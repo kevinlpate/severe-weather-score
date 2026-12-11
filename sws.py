@@ -162,7 +162,9 @@ def score_hour(h, i, elev):
     M = clamp((tdF - 50) / 12)                               # moisture gate
     out.update(cape=cape, srh1=k["srh1"], shear6=k["shear6"], cin=cin)
     out["tor"] = 10 * math.sqrt(I * S6 * R * Lc * C) * M
-    out["sev"] = 10 * (I ** 0.6) * (0.25 + 0.75 * S6) * math.sqrt(C)
+    # Wind/hail weights re-fit Dec 2026 on 25,825 city-days against SPC wind, hail and tornado reports:
+    # instability counts for more (exponent 1.3, was 0.6) and shear stops adding credit past 58 kt.
+    out["sev"] = 10 * (I ** 1.3) * (0.25 + 0.75 * min(S6, 1.0)) * math.sqrt(C)
     out["env"] = max(out["tor"], 0.85 * out["sev"])
     return out
 

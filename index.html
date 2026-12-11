@@ -230,11 +230,12 @@ summary{cursor:pointer;color:var(--ink2);font-size:13px}
   </div>
 
   <div class="card note">
-    <h2 style="color:var(--ink)">How the score works (version 0.6, partly calibrated)</h2>
+    <h2 style="color:var(--ink)">How the score works (version 0.7, partly calibrated)</h2>
     <ul>
       <li><b>Overall score</b>: the highest of seven hazard scores for that hour: severe storms, ice, snow, flooding rain, wind, cold and heat. The day's number is its worst hour, and the tile names which hazard is driving it. Today's number only counts the hours still ahead.</li>
       <li><b>Severe storm score</b>: an environment score (how dangerous a storm would be if one formed) scaled by how likely the models are to have storms near that hour. The environment is the larger of a tornado score and a wind/hail score.</li>
-      <li><b>What the severe score has meant</b>: tested on 2021 to 2025 at 16 cities against tornado reports. A tornado within 25 miles happened on about 0.1% of days scoring under 3, 1% at 3 to 5, 6% at 5 to 7, 17% at 7 to 9 and 21% at 9 or more. The score is not capped, so a historic day can run past 10.</li>
+      <li><b>What the severe score has meant</b>: tested on 25,825 city-days (2021 to 2025, 16 cities) against tornado, wind and hail reports. A severe report came within 25 miles on about 3% of days scoring 1 to 2, 14% at 3 to 4, 22% at 4 to 5, 37% at 6 to 7 and over half at 8 or more. A tornado came within 25 miles on about 1% at 3 to 4, 5% at 5 to 6, 17% at 7 to 8 and 20% at 8 or more. The score is not capped, so a historic day can run past 10.</li>
+      <li><b>Weights</b>: re-fit in December 2026. Days with strong winds aloft but little instability were scoring about a point too high for what they produced, so instability now counts for more in the wind and hail part.</li>
       <li><b>Labels</b>: under 1.5 no concerns, 1.5 to 4 minor, 4 to 6.5 have a plan, 6.5 to 8.5 stay home if you can, 8.5 and up stay inside.</li>
       <li><b>Winter, rain, wind, cold and heat scores</b> use fixed thresholds set for north Georgia and have not been tested against past events yet.</li>
       <li><b>Upper-air pattern score</b>: a 0 to 10 rating of the large-scale setup at your location from winds and pressure alone: a strong south wind a mile up, strong southwest flow aloft, falling pressure, warm air. It runs on four models out to 16 days, including two AI models. It has no instability in it and has not been tested against past events, so read it as "the pattern is there," not "storms will be severe."</li>
@@ -274,6 +275,12 @@ const R24_PTS=[[0,0],[1,1],[2,3],[3,5],[4,7],[6,9],[8,10],[12,12]];
 const WIND_PTS=[[0,0],[25,0],[30,1.5],[40,3.5],[50,6],[58,7.5],[70,9.5],[80,10.5],[100,12]];
 const OUT_T=[[25,0],[40,3],[55,7],[65,10],[80,10],[88,7],[95,4],[105,0]];
 const OUT_W=[[15,1],[25,0.8],[35,0.5],[45,0.2]];
+// What each storm-score band has meant, 2021-2025 at 16 cities: [upper bound, % of days with any severe report, a tornado, a significant report] within 25 miles
+const ODDS=[[1,0.1,0,0],[2,2.9,0.1,0.1],[3,8.5,0.3,0.5],[4,14.1,1.3,1.6],[5,22.3,2.2,3.0],[6,28.3,5.4,7.7],[7,36.5,11.4,10.0],[8,40.2,17.4,10.6],[10,55.7,19.1,21.7],[999,79.5,20.5,35.9]];
+function oddsText(x){
+  const r=ODDS.find(o=>x<o[0]),pc=v=>v<0.5?'under 1%':v<10?v.toFixed(1).replace('.0','')+'%':Math.round(v)+'%';
+  return 'On past days with a storm score like this, a severe wind, hail or tornado report came within 25 miles '+pc(r[1])+' of the time, and a tornado '+pc(r[2])+' of the time.';
+}
 
 /* ---------- scoring ---------- */
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
@@ -345,7 +352,8 @@ function scoreHour(h,i,elev){
   const M=clamp((tdF-50)/12);                             // moisture gate
   out.cape=cape;out.cin=cin;out.srh1=k.srh1;out.shear6=k.shear6;
   out.tor=10*Math.sqrt(I*S6*R*Lc*C)*M;
-  out.sev=10*Math.pow(I,0.6)*(0.25+0.75*S6)*Math.sqrt(C);
+  // wind/hail weights re-fit Dec 2026 against SPC wind, hail and tornado reports (see How the score works)
+  out.sev=10*Math.pow(I,1.3)*(0.25+0.75*Math.min(S6,1))*Math.sqrt(C);
   out.env=Math.max(out.tor,0.85*out.sev);
   out.fac={I:I,S:S6,R:R,L:Lc,C:cin==null?null:C,M:M};
   return out;
@@ -581,6 +589,7 @@ function renderDay(){
   h+='<div class="kv"><b>Outdoors:</b> '+(s.out==null?'not enough daytime hours left to rate.':outLabel(s.out)+' ('+f1(s.out)+' of 10)'+(s.out>=4&&s.ow!=null?'. Best stretch '+hourLabel(data.times[s.ow])+' to '+hourLabel(data.times[Math.min(s.ow+4,data.times.length-1)]):'')+'.')+'</div>';
   h+='<div class="kv"><b>Confidence:</b> '+s.agree+' (range '+f1(s.min)+' to '+f1(s.max)+')'+(s.minN<=4?'; only '+s.minN+' models reach this far out, so treat it as an early look.':'.')+'</div>';
   h+='<div class="kv"><b>Temperatures:</b> high '+f0(s.hiAll)+'°F, low '+f0(s.loAll)+'°F.</div>';
+  if(s.peaks.storm>=1)h+='<div class="kv"><b>What a storm score of '+f1(s.peaks.storm)+' has meant:</b> '+oddsText(s.peaks.storm)+'</div>';
   const aqs=dayIdx(selDay).map(i=>data.hours[i].aqi).filter(x=>x!=null);
   if(aqs.length){const a=Math.max(...aqs);h+='<div class="kv"><b>Air quality:</b> index peaks at '+f0(a)+' ('+aqWord(a)+').</div>';}
   const tw=tileWhy(s.pk);if(tw)h+='<div class="kv"><b>Storm ingredients at the peak hour:</b> '+tw+'</div>';
@@ -731,7 +740,7 @@ function explain(H,A){
     items.forEach(it=>it.f=clamp(F[it.k]));
     const word=f=>f>=0.9?'maxed out':f>=0.65?'strong':f>=0.4?'moderate':f>=0.15?'weak':'nearly absent';
     const hiI=items.filter(it=>it.f>=0.65),loI=items.filter(it=>it.f<0.65).sort((a,b)=>a.f-b.f);
-    h+='<li><b>Severe storms score '+f1(H.hz.storm)+':</b> the air mass rates '+f1(A.env)+' (tornado '+f1(A.tor)+', wind/hail '+f1(A.sev)+') and the models put the chance of storms near this hour at '+f0(A.trigw*100)+'%, so '+(A.trigw>=0.8?'nearly all':A.trigw>=0.4?'part':'only a fraction')+' of that counts.</li>';
+    h+='<li><b>Severe storms score '+f1(H.hz.storm)+':</b> the air mass rates '+f1(A.env)+' (tornado '+f1(A.tor)+', wind/hail '+f1(A.sev)+') and the models put the chance of storms near this hour at '+f0(A.trigw*100)+'%, so '+(A.trigw>=0.8?'nearly all':A.trigw>=0.4?'part':'only a fraction')+' of that counts. '+oddsText(H.hz.storm)+'</li>';
     if(hiI.length)h+='<li><b>Working for storms:</b> '+hiI.map(it=>it.name+' ('+it.val+', '+word(it.f)+')').join('; ')+'.</li>';
     if(loI.length){
       h+='<li><b>Holding storms back:</b> '+loI.map(it=>it.name+' ('+it.val+', '+word(it.f)+')').join('; ')+'.</li>';
