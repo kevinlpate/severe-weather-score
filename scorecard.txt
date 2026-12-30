@@ -1,31 +1,31 @@
-Model scorecard - 100 logged runs (updated 2026-12-29 22:39)
+Model scorecard - 101 logged runs (updated 2026-12-30 03:26)
 Temperature and dew point are checked against the nearest NWS station.
 Tornado-environment score, CAPE and rotation are checked against HRRR's current-hour analysis (so HRRR has a home advantage there).
 
 Lead time 1-6 h
   model   temp err  temp bias  dewpt err  dewpt bias  score err  score bias  CAPE err  rotation err   n(obs) n(aloft)
-  HRRR         2.0       -0.1        3.1        -0.6        0.1        -0.0       5.3          19.0      387       43
-  RRFS         2.4        0.5        2.5        -1.4        0.1         0.1       4.4          18.6      383       43
-  GFS          2.7        0.3        2.9        -1.8        0.0         0.0      10.0          27.1      387       43
-  ECMWF        2.5        0.5        2.2        -0.1        0.3         0.3      40.9          26.7      387       43
+  HRRR         2.0       -0.1        3.1        -0.6        0.1        -0.0       5.3          19.0      391       43
+  RRFS         2.4        0.5        2.5        -1.3        0.1         0.1       4.4          18.6      387       43
+  GFS          2.7        0.3        2.9        -1.8        0.0         0.0      10.0          27.1      391       43
+  ECMWF        2.5        0.5        2.2        -0.1        0.3         0.3      40.9          26.7      391       43
   GEM          2.1       -0.2        2.5        -0.1        0.5        -0.5      33.3          33.0      234       27
-  ICON         2.3        0.5        2.4        -0.4        0.0        -0.0      13.9          25.7      387       43
+  ICON         2.3        0.5        2.4        -0.4        0.0        -0.0      13.9          25.7      391       43
 
 Lead time 9-24 h
   model   temp err  temp bias  dewpt err  dewpt bias  score err  score bias  CAPE err  rotation err   n(obs) n(aloft)
-  HRRR         3.1       -0.5        3.1        -0.4        0.2         0.2       9.7          23.6      377       69
-  RRFS         2.7        0.5        2.7        -0.8        0.2         0.2       4.3          21.9      373       67
-  GFS          3.1        0.1        3.3        -2.1        0.1         0.1       3.2          28.4      377       69
-  ECMWF        2.8        0.5        2.6        -0.8        0.3         0.3      32.6          23.6      377       69
+  HRRR         3.1       -0.5        3.1        -0.4        0.2         0.2       9.7          23.6      381       69
+  RRFS         2.7        0.5        2.7        -0.8        0.2         0.2       4.3          21.9      377       67
+  GFS          3.1        0.0        3.2        -2.1        0.1         0.1       3.2          28.4      381       69
+  ECMWF        2.8        0.5        2.6        -0.8        0.3         0.3      32.6          23.6      381       69
   GEM          2.6       -1.6        3.0        -0.8        0.2         0.2       5.8          34.6      217       36
-  ICON         2.5        0.2        2.7        -1.0        0.1         0.1       5.4          32.1      377       69
+  ICON         2.5        0.2        2.7        -1.0        0.1         0.1       5.4          32.1      381       69
 
 Lead time 36-60 h
   model   temp err  temp bias  dewpt err  dewpt bias  score err  score bias  CAPE err  rotation err   n(obs) n(aloft)
   HRRR         3.5       -0.4        3.4        -0.4        0.0         0.0       4.0          30.7       88       15
-  RRFS         2.8        0.4        3.2        -1.0        0.0        -0.0       7.2          30.5      262       53
-  GFS          3.3        0.6        3.3        -1.8        0.1        -0.1       9.1          32.5      265       53
-  ECMWF        2.8        0.6        3.1        -1.4        0.1         0.1      13.2          31.5      265       53
+  RRFS         2.8        0.4        3.2        -1.0        0.0        -0.0       7.2          30.5      264       53
+  GFS          3.3        0.6        3.3        -1.7        0.1        -0.1       9.1          32.5      267       53
+  ECMWF        2.8        0.7        3.0        -1.4        0.1         0.1      13.2          31.5      267       53
   GEM          2.5       -1.2        4.0        -1.1        0.0        -0.0      20.0          42.3      131       24
-  ICON         3.2       -0.3        3.6        -2.1        0.0         0.0       6.0          32.7      265       53
+  ICON         3.1       -0.3        3.6        -2.1        0.0         0.0       6.0          32.7      267       53
 
